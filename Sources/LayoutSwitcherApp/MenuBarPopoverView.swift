@@ -1,0 +1,475 @@
+import LayoutSwitcherCore
+import SwiftUI
+
+struct MenuBarPopoverView: View {
+    @ObservedObject var settingsStore: SettingsStore
+    @ObservedObject var inputSourceManager: InputSourceManager
+    @ObservedObject var eventTapController: EventTapController
+    @ObservedObject var diagnostics: SystemDiagnostics
+
+    let onQuit: () -> Void
+    let onRestartTap: () -> Void
+
+    @State private var activeRecorderTarget: RecorderTarget?
+    @State private var showDiagnostics = false
+    @State private var showPerLayoutShortcuts = false
+
+    enum RecorderTarget: Equatable {
+        case primaryCycle
+        case secondaryCycle
+        case layout(String)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            headerSection
+
+            if !diagnostics.isAccessibilityGranted {
+                accessibilityBanner
+            }
+
+            if diagnostics.isSecureInputEnabled {
+                secureInputBanner
+            }
+
+            Divider()
+
+            layoutsSection
+
+            Divider()
+
+            triggersSection
+
+            Divider()
+
+            optionsSection
+
+            Divider()
+
+            diagnosticsSection
+
+            Divider()
+
+            footerSection
+        }
+        .padding(14)
+        .frame(width: 348)
+        .onAppear {
+            diagnostics.refresh()
+            inputSourceManager.reloadAvailableLayouts()
+            inputSourceManager.refreshCurrentLayout()
+        }
+        .onDisappear {
+            if activeRecorderTarget != nil {
+                activeRecorderTarget = nil
+                eventTapController.cancelRecording()
+            }
+        }
+    }
+
+    // MARK: - Header
+
+    private var headerSection: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(settingsStore.settings.isEnabled ? Color.accentColor.opacity(0.16) : Color.secondary.opacity(0.15))
+                    .frame(width: 36, height: 30)
+                Text(inputSourceManager.currentLayout?.shortCode ?? "—")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundColor(settingsStore.settings.isEnabled ? .accentColor : .secondary)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Layout Switcher")
+                    .font(.system(size: 13, weight: .semibold))
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(statusColor)
+                        .frame(width: 7, height: 7)
+                    Text(statusText)
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            Spacer()
+
+            Toggle("", isOn: $settingsStore.settings.isEnabled)
+                .toggleStyle(.switch)
+                .labelsHidden()
+        }
+    }
+
+    private var statusColor: Color {
+        if !settingsStore.settings.isEnabled { return .gray }
+        if !diagnostics.isAccessibilityGranted || !eventTapController.isTapActive { return .orange }
+        if diagnostics.isSecureInputEnabled { return .yellow }
+        return .green
+    }
+
+    private var statusText: String {
+        if !settingsStore.settings.isEnabled { return "На паузі" }
+        if !diagnostics.isAccessibilityGranted { return "Потрібен дозвіл Accessibility" }
+        if !eventTapController.isTapActive { return "Перехоплення неактивне" }
+        if diagnostics.isSecureInputEnabled { return "Secure Input (поле пароля)" }
+        return "Активний"
+    }
+
+    // MARK: - Banners
+
+    private var accessibilityBanner: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Надайте дозвіл Accessibility, щоб програма могла миттєво перехоплювати клавіші.")
+                .font(.system(size: 11))
+                .foregroundColor(.primary)
+            HStack(spacing: 8) {
+                Button("Запросити дозвіл") {
+                    diagnostics.promptAccessibilityPermission()
+                }
+                .controlSize(.small)
+
+                Button("Відкрити налаштування") {
+                    diagnostics.openAccessibilitySettings()
+                }
+                .controlSize(.small)
+            }
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.orange.opacity(0.14))
+        )
+    }
+
+    private var secureInputBanner: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "lock.shield")
+                .foregroundColor(.orange)
+            Text("macOS увімкнула Secure Input (поле пароля) — клавіатурні події тимчасово недоступні стороннім програмам.")
+                .font(.system(size: 10.5))
+                .foregroundColor(.secondary)
+        }
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 7)
+                .fill(Color.yellow.opacity(0.12))
+        )
+    }
+
+    // MARK: - Active Layouts
+
+    private var layoutsSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Активні розкладки")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.secondary)
+                Spacer()
+                Button(showPerLayoutShortcuts ? "Сховати хоткії" : "Окремі хоткії") {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        showPerLayoutShortcuts.toggle()
+                    }
+                }
+                .font(.system(size: 10.5))
+                .buttonStyle(.link)
+            }
+
+            if inputSourceManager.availableLayouts.isEmpty {
+                Text("Не знайдено підтримуваних розкладок у macOS.")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+            } else {
+                ForEach(inputSourceManager.availableLayouts) { layout in
+                    HStack(spacing: 8) {
+                        Button(action: {
+                            _ = inputSourceManager.selectLayout(id: layout.id)
+                        }) {
+                            HStack(spacing: 6) {
+                                Text(layout.shortCode)
+                                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                                    .frame(width: 26, height: 18)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 4)
+                                            .fill(isCurrent(layout) ? Color.accentColor : Color.secondary.opacity(0.18))
+                                    )
+                                    .foregroundColor(isCurrent(layout) ? .white : .primary)
+
+                                Text(layout.localizedName)
+                                    .font(.system(size: 12))
+                                    .lineLimit(1)
+
+                                Spacer()
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        if showPerLayoutShortcuts {
+                            ShortcutRecorderButton(
+                                shortcut: settingsStore.settings.perLayoutShortcuts[layout.id],
+                                placeholder: "Задати",
+                                isRecordingThis: activeRecorderTarget == .layout(layout.id),
+                                onStartRecording: { startRecording(.layout(layout.id)) },
+                                onCancelRecording: { stopRecording() },
+                                onClear: { settingsStore.settings.perLayoutShortcuts.removeValue(forKey: layout.id) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func isCurrent(_ layout: KeyboardLayout) -> Bool {
+        inputSourceManager.currentLayout?.id == layout.id
+    }
+
+    // MARK: - Triggers
+
+    private var triggersSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Перемикання мови")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(.secondary)
+
+            Toggle(isOn: $settingsStore.settings.globeKeyEnabled) {
+                HStack(spacing: 5) {
+                    Text("🌐 Клавіша Globe (Fn)")
+                        .font(.system(size: 12))
+                    Text("короткий тап")
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+                }
+            }
+            .toggleStyle(.checkbox)
+
+            HStack {
+                Text("Основна комбінація")
+                    .font(.system(size: 12))
+                Spacer()
+                ShortcutRecorderButton(
+                    shortcut: settingsStore.settings.cycleShortcut,
+                    placeholder: "Не задано",
+                    isRecordingThis: activeRecorderTarget == .primaryCycle,
+                    onStartRecording: { startRecording(.primaryCycle) },
+                    onCancelRecording: { stopRecording() },
+                    onClear: { settingsStore.settings.cycleShortcut = nil }
+                )
+            }
+
+            HStack(spacing: 5) {
+                Text("Пресети:")
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.secondary)
+                presetChip("⌃Space", shortcut: .controlSpace)
+                presetChip("⌘Space", shortcut: .commandSpace)
+                presetChip("⌥⇧", shortcut: .optionShift)
+                presetChip("⌘⇧", shortcut: .commandShift)
+            }
+
+            HStack {
+                Text("Додаткова комбінація")
+                    .font(.system(size: 12))
+                Spacer()
+                ShortcutRecorderButton(
+                    shortcut: settingsStore.settings.secondaryCycleShortcut,
+                    placeholder: "Не задано",
+                    isRecordingThis: activeRecorderTarget == .secondaryCycle,
+                    onStartRecording: { startRecording(.secondaryCycle) },
+                    onCancelRecording: { stopRecording() },
+                    onClear: { settingsStore.settings.secondaryCycleShortcut = nil }
+                )
+            }
+
+            Toggle(isOn: $settingsStore.settings.capsLockSwitchEnabled) {
+                HStack(spacing: 5) {
+                    Text("⇪ Caps Lock")
+                        .font(.system(size: 12))
+                    Text("тап — мова, утримання — Caps")
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+                }
+            }
+            .toggleStyle(.checkbox)
+        }
+    }
+
+    private func presetChip(_ title: String, shortcut: KeyShortcut) -> some View {
+        let isSelected = settingsStore.settings.cycleShortcut == shortcut
+        return Button(title) {
+            settingsStore.settings.cycleShortcut = shortcut
+        }
+        .font(.system(size: 10.5, weight: .medium, design: .rounded))
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .background(
+            RoundedRectangle(cornerRadius: 4)
+                .fill(isSelected ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.12))
+        )
+        .foregroundColor(isSelected ? .accentColor : .primary)
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Options
+
+    private var optionsSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle("Пам’ятати розкладку для кожного додатку", isOn: $settingsStore.settings.perAppMemoryEnabled)
+                .font(.system(size: 12))
+                .toggleStyle(.checkbox)
+
+            Toggle("Показувати код мови у menu bar", isOn: $settingsStore.settings.showCodeInMenuBar)
+                .font(.system(size: 12))
+                .toggleStyle(.checkbox)
+
+            Toggle("Запускати автоматично з macOS", isOn: $settingsStore.settings.launchAtLogin)
+                .font(.system(size: 12))
+                .toggleStyle(.checkbox)
+
+            Toggle(isOn: $settingsStore.settings.useHIDEventTap) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Глибоке HID-перехоплення")
+                        .font(.system(size: 12))
+                    Text("Для агресивного перехоплення системних шорткатів (може запросити Input Monitoring)")
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+                }
+            }
+            .toggleStyle(.checkbox)
+        }
+    }
+
+    // MARK: - System Health & Setup
+
+    private var diagnosticsSection: some View {
+        DisclosureGroup(isExpanded: $showDiagnostics) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: diagnostics.globeKeyAction == .doNothing ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundColor(diagnostics.globeKeyAction == .doNothing ? .green : .orange)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Системна дія 🌐: \(diagnostics.globeKeyAction.localizedDescription)")
+                            .font(.system(size: 10.5))
+                    }
+                    Spacer()
+                    if diagnostics.globeKeyAction != .doNothing {
+                        Button("Вимкнути") {
+                            diagnostics.setGlobeKeyToDoNothing()
+                        }
+                        .controlSize(.mini)
+                    }
+                }
+
+                HStack {
+                    Image(systemName: !diagnostics.isFloatingIndicatorEnabled ? "checkmark.circle.fill" : "info.circle.fill")
+                        .foregroundColor(!diagnostics.isFloatingIndicatorEnabled ? .green : .blue)
+                    Text(diagnostics.isFloatingIndicatorEnabled ? "Системний індикатор біля курсора увімкнений" : "Системний індикатор біля курсора вимкнений")
+                        .font(.system(size: 10.5))
+                    Spacer()
+                    Button(diagnostics.isFloatingIndicatorEnabled ? "Вимкнути" : "Увімкнути") {
+                        diagnostics.setFloatingIndicator(enabled: !diagnostics.isFloatingIndicatorEnabled)
+                    }
+                    .controlSize(.mini)
+                }
+
+                if diagnostics.hasEnabledSystemInputHotkeys {
+                    HStack {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundColor(.orange)
+                        Text("Системні шорткати Input Sources увімкнені")
+                            .font(.system(size: 10.5))
+                        Spacer()
+                        Button("Клавіатура") {
+                            diagnostics.openKeyboardSettings()
+                        }
+                        .controlSize(.mini)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    Button("Accessibility") {
+                        diagnostics.openAccessibilitySettings()
+                    }
+                    .controlSize(.mini)
+                    Button("Input Monitoring") {
+                        diagnostics.openInputMonitoringSettings()
+                    }
+                    .controlSize(.mini)
+                    Button("Клавіатура") {
+                        diagnostics.openKeyboardSettings()
+                    }
+                    .controlSize(.mini)
+                }
+            }
+            .padding(.top, 6)
+        } label: {
+            HStack(spacing: 6) {
+                Text("Налаштування macOS і діагностика")
+                    .font(.system(size: 11.5, weight: .medium))
+                if diagnosticsNeedsAttention {
+                    Circle()
+                        .fill(Color.orange)
+                        .frame(width: 6, height: 6)
+                }
+            }
+        }
+    }
+
+    private var diagnosticsNeedsAttention: Bool {
+        !diagnostics.isAccessibilityGranted
+            || (settingsStore.settings.globeKeyEnabled && diagnostics.globeKeyAction != .doNothing)
+            || diagnostics.hasEnabledSystemInputHotkeys
+    }
+
+    // MARK: - Footer
+
+    private var footerSection: some View {
+        HStack {
+            Button(action: onRestartTap) {
+                Label("Перезапустити слухач", systemImage: "arrow.clockwise")
+                    .font(.system(size: 11))
+            }
+            .buttonStyle(.plain)
+            .foregroundColor(.secondary)
+
+            Spacer()
+
+            Button(action: onQuit) {
+                Text("Вийти")
+                    .font(.system(size: 11.5, weight: .medium))
+            }
+            .buttonStyle(.plain)
+            .foregroundColor(.red)
+        }
+    }
+
+    // MARK: - Recording Helpers
+
+    private func startRecording(_ target: RecorderTarget) {
+        activeRecorderTarget = target
+        eventTapController.beginRecordingShortcut { captured in
+            DispatchQueue.main.async {
+                if let captured {
+                    switch target {
+                    case .primaryCycle:
+                        settingsStore.settings.cycleShortcut = captured
+                    case .secondaryCycle:
+                        settingsStore.settings.secondaryCycleShortcut = captured
+                    case let .layout(layoutID):
+                        settingsStore.settings.perLayoutShortcuts[layoutID] = captured
+                    }
+                }
+                if activeRecorderTarget == target {
+                    activeRecorderTarget = nil
+                }
+            }
+        }
+    }
+
+    private func stopRecording() {
+        activeRecorderTarget = nil
+        eventTapController.cancelRecording()
+    }
+}
