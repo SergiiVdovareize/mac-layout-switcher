@@ -199,7 +199,7 @@ final class InputSourceManager: ObservableObject {
     }
 
     private func languagesProperty(_ source: TISInputSource) -> [String] {
-        guard let rawPtr = TISGetInputSourceProperty(source, key: kTISPropertyInputSourceLanguages) else {
+        guard let rawPtr = TISGetInputSourceProperty(source, kTISPropertyInputSourceLanguages) else {
             return []
         }
         return Unmanaged<CFArray>.fromOpaque(rawPtr).takeUnretainedValue() as? [String] ?? []
