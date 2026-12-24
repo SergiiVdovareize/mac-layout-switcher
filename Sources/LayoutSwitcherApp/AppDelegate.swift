@@ -11,7 +11,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let inputSourceManager = InputSourceManager()
     private let eventTapController = EventTapController()
     private let diagnostics = SystemDiagnostics()
+    private let cursorIndicator = CursorIndicatorController()
     private lazy var perAppTracker = PerAppLayoutTracker(inputSourceManager: inputSourceManager)
+    private var hasFinishedSetup = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -26,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         eventTapController.start()
         updateStatusItemAppearance()
+        hasFinishedSetup = true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -45,6 +48,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.eventTapController.updateSettings(newSettings)
             self.inputSourceManager.updatePreferredOrder(newSettings.preferredOrder)
             self.perAppTracker.setEnabled(newSettings.perAppMemoryEnabled)
+            if !newSettings.showCursorIndicator {
+                self.cursorIndicator.hideImmediately()
+            }
             self.updateStatusItemAppearance()
         }
 
@@ -52,6 +58,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             self.perAppTracker.recordLayoutForFrontmostApp(layout)
             self.updateStatusItemAppearance()
+            if self.hasFinishedSetup && self.settingsStore.settings.showCursorIndicator {
+                self.cursorIndicator.show(code: layout.shortCode)
+            }
         }
 
         eventTapController.onAction = { [weak self] action in

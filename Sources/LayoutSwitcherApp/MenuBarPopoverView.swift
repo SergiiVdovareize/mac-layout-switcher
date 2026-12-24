@@ -300,6 +300,10 @@ struct MenuBarPopoverView: View {
             Toggle("Показувати код мови у menu bar", isOn: $settingsStore.settings.showCodeInMenuBar)
                 .font(.system(size: 12))
                 .toggleStyle(.checkbox)
+
+            Toggle("Показувати підказку мови біля курсора", isOn: $settingsStore.settings.showCursorIndicator)
+                .font(.system(size: 12))
+                .toggleStyle(.checkbox)
         }
     }
 
