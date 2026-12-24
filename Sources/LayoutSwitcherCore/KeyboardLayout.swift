@@ -56,15 +56,15 @@ public enum LanguageFilter {
     ]
 
     public static func isExcluded(id: String, localizedName: String, languages: [String]) -> Bool {
-        for rawLang in languages {
-            let lang = rawLang.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            if lang == "ru" || lang.hasPrefix("ru-") || lang.hasPrefix("ru_") || lang == "rus" {
-                return true
-            }
-        }
-
         if containsExcludedToken(in: id) || containsExcludedToken(in: localizedName) {
             return true
+        }
+
+        if let primaryRaw = languages.first {
+            let primary = primaryRaw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if primary == "ru" || primary.hasPrefix("ru-") || primary.hasPrefix("ru_") || primary == "rus" {
+                return true
+            }
         }
 
         return false

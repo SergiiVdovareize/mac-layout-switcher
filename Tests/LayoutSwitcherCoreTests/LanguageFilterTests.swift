@@ -20,12 +20,14 @@ final class LanguageFilterTests: XCTestCase {
     func testAllowsUkrainianEnglishAndOtherLayouts() {
         let us = KeyboardLayout(id: "com.apple.keylayout.US", localizedName: "U.S.", languages: ["en"])
         let ua = KeyboardLayout(id: "com.apple.keylayout.Ukrainian-PC", localizedName: "Ukrainian – PC", languages: ["uk"])
+        let uaWithSecondaryRu = KeyboardLayout(id: "com.apple.keylayout.Ukrainian-PC", localizedName: "Ukrainian – PC", languages: ["uk", "ru"])
         let pl = KeyboardLayout(id: "com.apple.keylayout.PolishPro", localizedName: "Polish", languages: ["pl"])
         let de = KeyboardLayout(id: "com.apple.keylayout.German", localizedName: "German", languages: ["de"])
         let be = KeyboardLayout(id: "com.apple.keylayout.Belarusian", localizedName: "Belarusian", languages: ["be"])
 
         XCTAssertTrue(LanguageFilter.isAllowed(us))
         XCTAssertTrue(LanguageFilter.isAllowed(ua))
+        XCTAssertTrue(LanguageFilter.isAllowed(uaWithSecondaryRu))
         XCTAssertTrue(LanguageFilter.isAllowed(pl))
         XCTAssertTrue(LanguageFilter.isAllowed(de))
         XCTAssertTrue(LanguageFilter.isAllowed(be))

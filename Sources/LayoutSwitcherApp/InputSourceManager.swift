@@ -36,13 +36,7 @@ final class InputSourceManager: ObservableObject {
     }
 
     func reloadAvailableLayouts() {
-        let filter: [CFString: Any] = [
-            kTISPropertyInputSourceCategory: kTISCategoryKeyboardInputSource as Any,
-            kTISPropertyInputSourceIsSelectCapable: kCFBooleanTrue as Any,
-            kTISPropertyInputSourceIsEnabled: kCFBooleanTrue as Any
-        ]
-
-        guard let cfList = TISCreateInputSourceList(filter as CFDictionary, false)?.takeRetainedValue() as? [TISInputSource] else {
+        guard let cfList = TISCreateInputSourceList(nil, false)?.takeRetainedValue() as? [TISInputSource] else {
             return
         }
 
@@ -51,6 +45,14 @@ final class InputSourceManager: ObservableObject {
         var excludedFound = false
 
         for source in cfList {
+            guard let category = stringProperty(source, key: kTISPropertyInputSourceCategory),
+                  category == (kTISCategoryKeyboardInputSource as String) else {
+                continue
+            }
+            guard boolProperty(source, key: kTISPropertyInputSourceIsSelectCapable),
+                  boolProperty(source, key: kTISPropertyInputSourceIsEnabled) else {
+                continue
+            }
             guard let id = stringProperty(source, key: kTISPropertyInputSourceID) else { continue }
             let name = stringProperty(source, key: kTISPropertyLocalizedName) ?? id
             let languages = languagesProperty(source)
@@ -198,10 +200,43 @@ final class InputSourceManager: ObservableObject {
         return Unmanaged<CFString>.fromOpaque(rawPtr).takeUnretainedValue() as String
     }
 
+    private func boolProperty(_ source: TISInputSource, key: CFString) -> Bool {
+        guard let rawPtr = TISGetInputSourceProperty(source, key) else { return false }
+        return CFBooleanGetValue(Unmanaged<CFBoolean>.fromOpaque(rawPtr).takeUnretainedValue())
+    }
+
     private func languagesProperty(_ source: TISInputSource) -> [String] {
         guard let rawPtr = TISGetInputSourceProperty(source, kTISPropertyInputSourceLanguages) else {
             return []
         }
         return Unmanaged<CFArray>.fromOpaque(rawPtr).takeUnretainedValue() as? [String] ?? []
+    }
+
+    static func printDiagnostics() {
+        print("Accessibility trusted: \(AXIsProcessTrusted())")
+        print("Secure Event Input: \(IsSecureEventInputEnabled())")
+        if let list = TISCreateInputSourceList(nil, false)?.takeRetainedValue() as? [TISInputSource] {
+            for s in list {
+                let str = { (k: CFString) -> String in
+                    guard let p = TISGetInputSourceProperty(s, k) else { return "nil" }
+                    return Unmanaged<CFString>.fromOpaque(p).takeUnretainedValue() as String
+                }
+                let boolVal = { (k: CFString) -> Bool in
+                    guard let p = TISGetInputSourceProperty(s, k) else { return false }
+                    return CFBooleanGetValue(Unmanaged<CFBoolean>.fromOpaque(p).takeUnretainedValue())
+                }
+                let langs: [String] = {
+                    guard let p = TISGetInputSourceProperty(s, kTISPropertyInputSourceLanguages) else { return [] }
+                    return Unmanaged<CFArray>.fromOpaque(p).takeUnretainedValue() as? [String] ?? []
+                }()
+                let id = str(kTISPropertyInputSourceID)
+                let name = str(kTISPropertyLocalizedName)
+                let cat = str(kTISPropertyInputSourceCategory)
+                let sel = boolVal(kTISPropertyInputSourceIsSelectCapable)
+                let en = boolVal(kTISPropertyInputSourceIsEnabled)
+                let excluded = LanguageFilter.isExcluded(id: id, localizedName: name, languages: langs)
+                print("id=\(id) | name=\(name) | cat=\(cat) | sel=\(sel) | en=\(en) | langs=\(langs) | excluded=\(excluded)")
+            }
+        }
     }
 }
