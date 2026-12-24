@@ -37,6 +37,11 @@ final class ShortcutTests: XCTestCase {
             perAppMemoryEnabled: true,
             launchAtLogin: false,
             showCodeInMenuBar: true,
+            showCursorIndicator: true,
+            cursorIndicatorPosition: .right,
+            cursorIndicatorStyle: .glass,
+            cursorIndicatorSize: .compact,
+            cursorIndicatorDurationMs: 450,
             useHIDEventTap: false
         )
 

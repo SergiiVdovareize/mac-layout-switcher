@@ -84,6 +84,8 @@ if [[ "$CONFIGURE_MACOS" == true ]]; then
   echo "==> Застосовую рекомендовані налаштування macOS..."
   defaults write com.apple.HIToolbox AppleFnUsageType -int 0
   defaults write kCFPreferencesAnyApplication TSMLanguageIndicatorEnabled -bool false
+  killall cfprefsd >/dev/null 2>&1 || true
+  killall -9 CursorUIViewService >/dev/null 2>&1 || true
   echo "    • Клавіша 🌐 (Globe/Fn) -> Do Nothing"
   echo "    • Системний індикатор біля курсора -> Вимкнено (застосується для нових вікон / після перелогіну)"
 fi

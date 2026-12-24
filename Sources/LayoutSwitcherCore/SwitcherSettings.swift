@@ -1,5 +1,51 @@
 import Foundation
 
+public enum CursorIndicatorPosition: String, Codable, CaseIterable, Sendable {
+    case above
+    case below
+    case right
+    case left
+
+    public var displayName: String {
+        switch self {
+        case .above: return "Зверху"
+        case .below: return "Знизу"
+        case .right: return "Праворуч"
+        case .left: return "Ліворуч"
+        }
+    }
+}
+
+public enum CursorIndicatorStyle: String, Codable, CaseIterable, Sendable {
+    case accent
+    case glass
+    case dark
+    case light
+
+    public var displayName: String {
+        switch self {
+        case .accent: return "Акцентний"
+        case .glass: return "Скло"
+        case .dark: return "Темний"
+        case .light: return "Світлий"
+        }
+    }
+}
+
+public enum CursorIndicatorSize: String, Codable, CaseIterable, Sendable {
+    case compact
+    case medium
+    case large
+
+    public var displayName: String {
+        switch self {
+        case .compact: return "Малий"
+        case .medium: return "Середній"
+        case .large: return "Великий"
+        }
+    }
+}
+
 /// Persistent user configuration for the layout switcher.
 public struct SwitcherSettings: Codable, Equatable, Sendable {
     public var isEnabled: Bool
@@ -15,6 +61,10 @@ public struct SwitcherSettings: Codable, Equatable, Sendable {
     public var launchAtLogin: Bool
     public var showCodeInMenuBar: Bool
     public var showCursorIndicator: Bool
+    public var cursorIndicatorPosition: CursorIndicatorPosition
+    public var cursorIndicatorStyle: CursorIndicatorStyle
+    public var cursorIndicatorSize: CursorIndicatorSize
+    public var cursorIndicatorDurationMs: Int
     public var useHIDEventTap: Bool
     public var preferredOrder: [String]
 
@@ -32,6 +82,10 @@ public struct SwitcherSettings: Codable, Equatable, Sendable {
         launchAtLogin: Bool = false,
         showCodeInMenuBar: Bool = true,
         showCursorIndicator: Bool = true,
+        cursorIndicatorPosition: CursorIndicatorPosition = .above,
+        cursorIndicatorStyle: CursorIndicatorStyle = .accent,
+        cursorIndicatorSize: CursorIndicatorSize = .medium,
+        cursorIndicatorDurationMs: Int = 650,
         useHIDEventTap: Bool = false,
         preferredOrder: [String] = []
     ) {
@@ -48,6 +102,10 @@ public struct SwitcherSettings: Codable, Equatable, Sendable {
         self.launchAtLogin = launchAtLogin
         self.showCodeInMenuBar = showCodeInMenuBar
         self.showCursorIndicator = showCursorIndicator
+        self.cursorIndicatorPosition = cursorIndicatorPosition
+        self.cursorIndicatorStyle = cursorIndicatorStyle
+        self.cursorIndicatorSize = cursorIndicatorSize
+        self.cursorIndicatorDurationMs = cursorIndicatorDurationMs
         self.useHIDEventTap = useHIDEventTap
         self.preferredOrder = preferredOrder
     }
@@ -67,6 +125,10 @@ public struct SwitcherSettings: Codable, Equatable, Sendable {
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? false
         showCodeInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .showCodeInMenuBar) ?? true
         showCursorIndicator = try c.decodeIfPresent(Bool.self, forKey: .showCursorIndicator) ?? true
+        cursorIndicatorPosition = try c.decodeIfPresent(CursorIndicatorPosition.self, forKey: .cursorIndicatorPosition) ?? .above
+        cursorIndicatorStyle = try c.decodeIfPresent(CursorIndicatorStyle.self, forKey: .cursorIndicatorStyle) ?? .accent
+        cursorIndicatorSize = try c.decodeIfPresent(CursorIndicatorSize.self, forKey: .cursorIndicatorSize) ?? .medium
+        cursorIndicatorDurationMs = try c.decodeIfPresent(Int.self, forKey: .cursorIndicatorDurationMs) ?? 650
         useHIDEventTap = try c.decodeIfPresent(Bool.self, forKey: .useHIDEventTap) ?? false
         preferredOrder = try c.decodeIfPresent([String].self, forKey: .preferredOrder) ?? []
     }
@@ -83,5 +145,9 @@ public struct SwitcherSettings: Codable, Equatable, Sendable {
 
     public var capsLockHoldThresholdSeconds: TimeInterval {
         TimeInterval(max(150, min(1000, capsLockHoldThresholdMs))) / 1000.0
+    }
+
+    public var cursorIndicatorDurationSeconds: TimeInterval {
+        TimeInterval(max(200, min(2500, cursorIndicatorDurationMs))) / 1000.0
     }
 }

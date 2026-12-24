@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import LayoutSwitcherCore
 import SwiftUI
 
 /// Non-activating, zero-latency floating pill HUD near the text caret (with smart fallback)
@@ -12,6 +13,8 @@ final class CursorIndicatorController {
 
     private final class IndicatorModel: ObservableObject {
         @Published var code: String = "EN"
+        @Published var style: CursorIndicatorStyle = .accent
+        @Published var size: CursorIndicatorSize = .medium
     }
 
     private struct IndicatorPillView: View {
@@ -19,20 +22,75 @@ final class CursorIndicatorController {
 
         var body: some View {
             Text(model.code)
-                .font(.system(size: 12, weight: .bold, design: .rounded))
-                .foregroundColor(.white)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(
-                    Capsule()
-                        .fill(Color.accentColor)
-                )
+                .font(.system(size: fontSize, weight: .bold, design: .rounded))
+                .foregroundColor(textColor)
+                .padding(.horizontal, horizontalPadding)
+                .padding(.vertical, verticalPadding)
+                .background(backgroundView)
                 .overlay(
                     Capsule()
-                        .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75)
+                        .strokeBorder(borderColor, lineWidth: 0.75)
                 )
                 .shadow(color: Color.black.opacity(0.22), radius: 4, x: 0, y: 2)
                 .padding(6)
+        }
+
+        private var fontSize: CGFloat {
+            switch model.size {
+            case .compact: return 10
+            case .medium: return 12
+            case .large: return 14
+            }
+        }
+
+        private var horizontalPadding: CGFloat {
+            switch model.size {
+            case .compact: return 7
+            case .medium: return 9
+            case .large: return 11
+            }
+        }
+
+        private var verticalPadding: CGFloat {
+            switch model.size {
+            case .compact: return 2.5
+            case .medium: return 4
+            case .large: return 5
+            }
+        }
+
+        private var textColor: Color {
+            switch model.style {
+            case .accent, .dark:
+                return .white
+            case .glass, .light:
+                return Color(NSColor.labelColor)
+            }
+        }
+
+        private var borderColor: Color {
+            switch model.style {
+            case .accent, .dark:
+                return Color.white.opacity(0.22)
+            case .glass:
+                return Color.primary.opacity(0.18)
+            case .light:
+                return Color.black.opacity(0.12)
+            }
+        }
+
+        @ViewBuilder
+        private var backgroundView: some View {
+            switch model.style {
+            case .accent:
+                Capsule().fill(Color.accentColor)
+            case .glass:
+                Capsule().fill(.ultraThinMaterial)
+            case .dark:
+                Capsule().fill(Color(NSColor(white: 0.14, alpha: 0.94)))
+            case .light:
+                Capsule().fill(Color(NSColor(white: 0.97, alpha: 0.96)))
+            }
         }
     }
 
@@ -58,17 +116,19 @@ final class CursorIndicatorController {
         self.panel = p
     }
 
-    func show(code: String) {
+    func show(code: String, settings: SwitcherSettings) {
         hideWorkItem?.cancel()
         model.code = code
+        model.style = settings.cursorIndicatorStyle
+        model.size = settings.cursorIndicatorSize
 
         if let hosting = panel.contentView as? NSHostingView<IndicatorPillView> {
             hosting.layoutSubtreeIfNeeded()
             let fitting = hosting.fittingSize
-            panel.setContentSize(NSSize(width: max(48, fitting.width), height: max(32, fitting.height)))
+            panel.setContentSize(NSSize(width: max(42, fitting.width), height: max(28, fitting.height)))
         }
 
-        let origin = computeOrigin(for: panel.frame.size)
+        let origin = computeOrigin(for: panel.frame.size, position: settings.cursorIndicatorPosition)
         panel.setFrameOrigin(origin)
         panel.alphaValue = 1.0
         panel.orderFrontRegardless()
@@ -77,7 +137,7 @@ final class CursorIndicatorController {
             self?.fadeOut()
         }
         hideWorkItem = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + settings.cursorIndicatorDurationSeconds, execute: work)
     }
 
     func hideImmediately() {
@@ -100,15 +160,35 @@ final class CursorIndicatorController {
 
     // MARK: - Caret & Fallback Positioning
 
-    private func computeOrigin(for size: NSSize) -> NSPoint {
+    private func computeOrigin(for size: NSSize, position: CursorIndicatorPosition) -> NSPoint {
         if let caretRect = focusedCaretCocoaRect() {
-            let x = caretRect.minX - 6
-            let y = caretRect.maxY + 4
-            return clampToScreen(NSPoint(x: x, y: y), size: size)
+            let raw: NSPoint
+            switch position {
+            case .above:
+                raw = NSPoint(x: caretRect.minX - 6, y: caretRect.maxY + 4)
+            case .below:
+                raw = NSPoint(x: caretRect.minX - 6, y: caretRect.minY - size.height - 4)
+            case .right:
+                raw = NSPoint(x: caretRect.maxX + 6, y: caretRect.midY - size.height / 2)
+            case .left:
+                raw = NSPoint(x: caretRect.minX - size.width - 6, y: caretRect.midY - size.height / 2)
+            }
+            return clampToScreen(raw, size: size)
         }
 
         let mouse = NSEvent.mouseLocation
-        return clampToScreen(NSPoint(x: mouse.x + 12, y: mouse.y + 14), size: size)
+        let fallback: NSPoint
+        switch position {
+        case .above:
+            fallback = NSPoint(x: mouse.x + 12, y: mouse.y + 14)
+        case .below:
+            fallback = NSPoint(x: mouse.x + 12, y: mouse.y - size.height - 10)
+        case .right:
+            fallback = NSPoint(x: mouse.x + 16, y: mouse.y - size.height / 2)
+        case .left:
+            fallback = NSPoint(x: mouse.x - size.width - 12, y: mouse.y - size.height / 2)
+        }
+        return clampToScreen(fallback, size: size)
     }
 
     private func clampToScreen(_ point: NSPoint, size: NSSize) -> NSPoint {
@@ -165,7 +245,6 @@ final class CursorIndicatorController {
             if AXValueGetValue(posVal as! AXValue, .cgPoint, &pos),
                AXValueGetValue(sizeVal as! AXValue, .cgSize, &sz),
                sz.width > 10, sz.height > 10 {
-                // Place near top-left of the focused input element
                 return quartzToCocoa(CGRect(x: pos.x + 8, y: pos.y + 8, width: 2, height: 16))
             }
         }

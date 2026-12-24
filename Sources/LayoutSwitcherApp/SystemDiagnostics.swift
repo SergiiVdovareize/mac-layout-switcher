@@ -77,6 +77,8 @@ final class SystemDiagnostics: ObservableObject {
     /// Disables the macOS Sonoma+ floating language indicator pill near the text cursor.
     func setFloatingIndicator(enabled: Bool) {
         runDefaults(["write", "kCFPreferencesAnyApplication", "TSMLanguageIndicatorEnabled", "-bool", enabled ? "true" : "false"])
+        runCommand("/usr/bin/killall", arguments: ["cfprefsd"])
+        runCommand("/usr/bin/killall", arguments: ["-9", "CursorUIViewService"])
         refresh()
     }
 
@@ -121,8 +123,12 @@ final class SystemDiagnostics: ObservableObject {
     }
 
     private func runDefaults(_ arguments: [String]) {
+        runCommand("/usr/bin/defaults", arguments: arguments)
+    }
+
+    private func runCommand(_ path: String, arguments: [String]) {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
+        process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments
         try? process.run()
         process.waitUntilExit()

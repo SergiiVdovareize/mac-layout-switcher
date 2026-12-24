@@ -59,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.perAppTracker.recordLayoutForFrontmostApp(layout)
             self.updateStatusItemAppearance()
             if self.hasFinishedSetup && self.settingsStore.settings.showCursorIndicator {
-                self.cursorIndicator.show(code: layout.shortCode)
+                self.cursorIndicator.show(code: layout.shortCode, settings: self.settingsStore.settings)
             }
         }
 
@@ -114,6 +114,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self?.eventTapController.restart()
                     self?.diagnostics.refresh()
                     self?.updateStatusItemAppearance()
+                },
+                onPreviewIndicator: { [weak self] in
+                    guard let self, self.settingsStore.settings.showCursorIndicator else { return }
+                    let code = self.inputSourceManager.currentLayout?.shortCode ?? "EN"
+                    self.cursorIndicator.show(code: code, settings: self.settingsStore.settings)
                 }
             )
         )

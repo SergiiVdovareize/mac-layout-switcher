@@ -9,6 +9,7 @@ struct MenuBarPopoverView: View {
 
     let onQuit: () -> Void
     let onRestartTap: () -> Void
+    let onPreviewIndicator: () -> Void
 
     @State private var activeRecorderTarget: RecorderTarget?
     @State private var showExpertSettings = false
@@ -352,6 +353,77 @@ struct MenuBarPopoverView: View {
                         }
                     }
                 }
+
+                Divider()
+
+                // Cursor indicator appearance & position
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Підказка біля курсора")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.secondary)
+
+                    HStack {
+                        Text("Розташування")
+                            .font(.system(size: 11))
+                        Spacer()
+                        Picker("", selection: $settingsStore.settings.cursorIndicatorPosition) {
+                            ForEach(CursorIndicatorPosition.allCases, id: \.self) { pos in
+                                Text(pos.displayName).tag(pos)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 130)
+                        .controlSize(.small)
+                    }
+
+                    HStack {
+                        Text("Стиль")
+                            .font(.system(size: 11))
+                        Spacer()
+                        Picker("", selection: $settingsStore.settings.cursorIndicatorStyle) {
+                            ForEach(CursorIndicatorStyle.allCases, id: \.self) { style in
+                                Text(style.displayName).tag(style)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 130)
+                        .controlSize(.small)
+                    }
+
+                    HStack {
+                        Text("Розмір")
+                            .font(.system(size: 11))
+                        Spacer()
+                        Picker("", selection: $settingsStore.settings.cursorIndicatorSize) {
+                            ForEach(CursorIndicatorSize.allCases, id: \.self) { size in
+                                Text(size.displayName).tag(size)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .frame(width: 170)
+                        .controlSize(.small)
+                    }
+
+                    HStack {
+                        Text("Тривалість: \(String(format: "%.2f с", settingsStore.settings.cursorIndicatorDurationSeconds))")
+                            .font(.system(size: 11))
+                        Spacer()
+                        Stepper(
+                            "",
+                            value: $settingsStore.settings.cursorIndicatorDurationMs,
+                            in: 250...2000,
+                            step: 100
+                        )
+                        .labelsHidden()
+                        .controlSize(.small)
+                    }
+                }
+                .disabled(!settingsStore.settings.showCursorIndicator)
+                .opacity(settingsStore.settings.showCursorIndicator ? 1.0 : 0.5)
+                .onChange(of: settingsStore.settings.cursorIndicatorPosition) { _ in onPreviewIndicator() }
+                .onChange(of: settingsStore.settings.cursorIndicatorStyle) { _ in onPreviewIndicator() }
+                .onChange(of: settingsStore.settings.cursorIndicatorSize) { _ in onPreviewIndicator() }
 
                 Divider()
 
