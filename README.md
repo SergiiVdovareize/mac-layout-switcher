@@ -29,9 +29,33 @@
 
 ## Встановлення через командний рядок (macOS)
 
-Потрібні лише **Xcode Command Line Tools** (якщо ще не встановлені — інсталятор сам запропонує `xcode-select --install`).
+### Варіант 1: Без клонування репозиторію (готовий universal binary із GitHub Releases)
 
-### Варіант 1: Клонувати та встановити (рекомендовано)
+Не потребує `git clone`, Xcode чи локальної компіляції (потрібен лише авторизований [GitHub CLI `gh`](https://cli.github.com/), оскільки репозиторій приватний):
+
+```bash
+gh api -H "Accept: application/vnd.github.raw" repos/SergiiVdovareize/mac-layout-switcher/contents/scripts/install-release.sh | bash -s -- --configure-macos
+```
+
+Щоб кожного разу не копіювати цей рядок, додай один раз коротку команду `install-layout-switcher` у свій `~/.zshrc`:
+
+```bash
+echo 'alias install-layout-switcher="gh api -H \"Accept: application/vnd.github.raw\" repos/SergiiVdovareize/mac-layout-switcher/contents/scripts/install-release.sh | bash -s -- --configure-macos"' >> ~/.zshrc && source ~/.zshrc
+```
+
+Після цього встановлення або оновлення до найновішого релізу виконується однією простою командою:
+
+```bash
+install-layout-switcher
+```
+
+Або ж можна просто завантажити `LayoutSwitcher.zip` зі сторінки **Releases** у браузері, розпакувати й перенести `LayoutSwitcher.app` у `/Applications`.
+
+---
+
+### Варіант 2: Локальна збірка з вихідників (через `git clone`)
+
+Потрібні лише **Xcode Command Line Tools** (якщо ще не встановлені — інсталятор сам запропонує `xcode-select --install`).
 
 ```bash
 git clone https://github.com/SergiiVdovareize/mac-layout-switcher.git
@@ -49,14 +73,15 @@ cd mac-layout-switcher
 ./install.sh
 ```
 
-### Варіант 2: Команди `make`
+### Команди `make` (всередині репозиторію)
 
 ```bash
-make test          # запустити unit-тести
-make build         # зібрати build/LayoutSwitcher.app
-make install       # зібрати і встановити в /Applications
-make install-full  # встановити + застосувати рекомендовані параметри macOS
-make uninstall     # видалити додаток
+make test            # запустити unit-тести
+make build           # зібрати build/LayoutSwitcher.app
+make install         # зібрати і встановити в /Applications
+make install-full    # встановити + застосувати рекомендовані параметри macOS
+make install-release # встановити готовий реліз з GitHub Releases
+make uninstall       # видалити додаток
 ```
 
 ---

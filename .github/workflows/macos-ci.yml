@@ -23,10 +23,11 @@ jobs:
       - name: Run unit tests
         run: swift test
 
-      - name: Build macOS .app bundle
+      - name: Build universal macOS .app bundle
         run: |
-          chmod +x scripts/build-app.sh install.sh uninstall.sh
-          ./scripts/build-app.sh
+          chmod +x scripts/build-app.sh scripts/install-release.sh install.sh uninstall.sh
+          ./scripts/build-app.sh --universal
+          lipo -info build/LayoutSwitcher.app/Contents/MacOS/LayoutSwitcher
 
       - name: Package LayoutSwitcher.zip
         run: |

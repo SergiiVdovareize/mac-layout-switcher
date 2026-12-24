@@ -1,4 +1,4 @@
-.PHONY: test build install install-full uninstall clean
+.PHONY: test build install install-full install-release uninstall clean
 
 test:
 	swift test
@@ -11,6 +11,9 @@ install:
 
 install-full:
 	./install.sh --configure-macos
+
+install-release:
+	./scripts/install-release.sh --configure-macos
 
 uninstall:
 	./uninstall.sh
