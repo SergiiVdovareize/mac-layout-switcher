@@ -23,6 +23,7 @@ final class EventTapController: ObservableObject {
     private var recordingUsedRegularKey = false
 
     var onAction: ((SwitchAction) -> Void)?
+    var onKeyDownForStats: ((UInt16, KeyModifiers, Bool) -> Void)?
     var onStatusRefreshNeeded: (() -> Void)?
 
     init() {
@@ -190,6 +191,8 @@ final class EventTapController: ObservableObject {
         let decision = stateMachine.process(rawEvent)
         if decision.action != .none {
             onAction?(decision.action)
+        } else if kind == .keyDown && !decision.shouldConsume {
+            onKeyDownForStats?(keyCode, modifiers, isAutoRepeat)
         }
 
         return decision.shouldConsume ? nil : Unmanaged.passUnretained(event)

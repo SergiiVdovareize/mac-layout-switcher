@@ -108,6 +108,23 @@ public enum VirtualKeyCode {
         }
     }
 
+    /// Returns true for alphabet, digit, and punctuation/symbol keys (excluding Return, Space, Tab, Delete, Esc, arrows, and F-keys).
+    public static func isCountableTextKey(_ keyCode: UInt16) -> Bool {
+        switch keyCode {
+        case a, b, c, d, e, f, g, h, i, j, k, l, m,
+             n, o, p, q, r, s, t, u, v, w, x, y, z,
+             zero, one, two, three, four, five, six, seven, eight, nine,
+             equal, minus, rightBracket, leftBracket, quote, semicolon,
+             backslash, comma, slash, period, grave,
+             0x0A, // ISO Section (§ / ±)
+             0x41, 0x43, 0x45, 0x4B, 0x4E, 0x51, // Numpad . * + / - =
+             0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5B, 0x5C: // Numpad 0..9
+            return true
+        default:
+            return false
+        }
+    }
+
     public static func displayName(for keyCode: UInt16) -> String {
         switch keyCode {
         case a: return "A"

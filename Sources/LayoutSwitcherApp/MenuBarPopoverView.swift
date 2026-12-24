@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MenuBarPopoverView: View {
     @ObservedObject var settingsStore: SettingsStore
+    @ObservedObject var statsStore: StatsStore
     @ObservedObject var inputSourceManager: InputSourceManager
     @ObservedObject var eventTapController: EventTapController
     @ObservedObject var diagnostics: SystemDiagnostics
@@ -13,6 +14,13 @@ struct MenuBarPopoverView: View {
 
     @State private var activeRecorderTarget: RecorderTarget?
     @State private var showExpertSettings = false
+    @State private var showStatsDetails = false
+    @State private var statsPeriod: StatsPeriod = .today
+
+    enum StatsPeriod {
+        case today
+        case allTime
+    }
 
     enum RecorderTarget: Equatable {
         case primaryCycle
@@ -50,6 +58,10 @@ struct MenuBarPopoverView: View {
 
             Divider()
 
+            statsSection
+
+            Divider()
+
             footerSection
         }
         .padding(14)
@@ -61,6 +73,7 @@ struct MenuBarPopoverView: View {
             diagnostics.refresh()
             inputSourceManager.reloadAvailableLayouts()
             inputSourceManager.refreshCurrentLayout()
+            statsStore.refreshForDisplay()
         }
         .onDisappear {
             if activeRecorderTarget != nil {
@@ -116,7 +129,7 @@ struct MenuBarPopoverView: View {
     }
 
     private var appVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.12"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.16"
     }
 
     private var statusColor: Color {
@@ -553,6 +566,155 @@ struct MenuBarPopoverView: View {
         !diagnostics.isAccessibilityGranted
             || (settingsStore.settings.globeKeyEnabled && diagnostics.globeKeyAction != .doNothing)
             || diagnostics.hasEnabledSystemInputHotkeys
+    }
+
+    // MARK: - Stats Section
+
+    private var statsSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: {
+                statsStore.refreshForDisplay()
+                showStatsDetails.toggle()
+            }) {
+                HStack(spacing: 6) {
+                    Image(systemName: showStatsDetails ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.secondary)
+                        .frame(width: 10)
+                    Text("Статистика набору")
+                        .font(.system(size: 11.5, weight: .medium))
+                    Spacer()
+                }
+                .padding(.vertical, 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if showStatsDetails {
+                statsDetailsSection
+                    .padding(.top, 6)
+            }
+        }
+    }
+
+    private var statsDetailsSection: some View {
+        let items = displayedStatsItems
+        let totalChars = items.reduce(0) { $0 + $1.characters }
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Picker("", selection: $statsPeriod) {
+                    Text("Сьогодні").tag(StatsPeriod.today)
+                    Text("Увесь час").tag(StatsPeriod.allTime)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 156)
+                .controlSize(.mini)
+
+                Spacer()
+
+                Button("Скинути") {
+                    statsStore.reset()
+                }
+                .controlSize(.mini)
+                .disabled(statsStore.snapshot.allTime.isEmpty)
+            }
+
+            if items.isEmpty {
+                Text("Поки що немає даних.")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(items, id: \.shortCode) { item in
+                        let pct = totalChars > 0 ? Int((Double(item.characters) / Double(totalChars) * 100).rounded()) : 0
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(statsColor(for: item.shortCode))
+                                .frame(width: 7, height: 7)
+                            Text(item.shortCode)
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .frame(width: 22, alignment: .leading)
+                            Text(TypingStatsFormatter.formatCharacters(item.characters))
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                            Text("·")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(.secondary)
+                            Text(TypingStatsFormatter.formatDuration(item.activeSeconds))
+                                .font(.system(size: 10.5, design: .rounded))
+                                .foregroundColor(.secondary)
+                            Spacer(minLength: 4)
+                            Text("\(pct)%")
+                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                .foregroundColor(statsColor(for: item.shortCode))
+                        }
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                    }
+                }
+
+                if totalChars > 0 {
+                    distributionBar(items: items, totalChars: totalChars)
+                        .frame(height: 6)
+                        .padding(.top, 2)
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.secondary.opacity(0.08))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(Color.secondary.opacity(0.16), lineWidth: 1)
+        )
+    }
+
+    private var displayedStatsItems: [LanguageUsageStats] {
+        switch statsPeriod {
+        case .today:
+            return statsStore.snapshot.sortedDaily()
+        case .allTime:
+            return statsStore.snapshot.sortedAllTime()
+        }
+    }
+
+    private func distributionBar(items: [LanguageUsageStats], totalChars: Int) -> some View {
+        GeometryReader { geo in
+            let positiveItems = items.filter { $0.characters > 0 }
+            let spacing: CGFloat = positiveItems.count > 1 ? 1.5 : 0
+            let availableWidth = max(0, geo.size.width - spacing * CGFloat(max(0, positiveItems.count - 1)))
+
+            HStack(spacing: spacing) {
+                ForEach(positiveItems, id: \.shortCode) { item in
+                    let fraction = CGFloat(item.characters) / CGFloat(totalChars)
+                    Rectangle()
+                        .fill(statsColor(for: item.shortCode))
+                        .frame(width: max(3, availableWidth * fraction))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .clipShape(Capsule())
+        }
+    }
+
+    private func statsColor(for shortCode: String) -> Color {
+        switch shortCode.uppercased() {
+        case "UA": return .blue
+        case "EN", "US", "GB": return .orange
+        case "PL": return .red
+        case "DE": return .green
+        case "FR": return .purple
+        case "ES": return .pink
+        default:
+            let palette: [Color] = [.teal, .indigo, .mint, .cyan]
+            let idx = abs(shortCode.hashValue) % palette.count
+            return palette[idx]
+        }
     }
 
     // MARK: - Footer

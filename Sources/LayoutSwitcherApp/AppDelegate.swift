@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var popover: NSPopover!
 
     private let settingsStore = SettingsStore()
+    private let statsStore = StatsStore()
     private let inputSourceManager = InputSourceManager()
     private let eventTapController = EventTapController()
     private let diagnostics = SystemDiagnostics()
@@ -33,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         eventTapController.stop()
+        statsStore.pauseSessionAndSave()
     }
 
     // MARK: - Wiring
@@ -48,6 +50,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.eventTapController.updateSettings(newSettings)
             self.inputSourceManager.updatePreferredOrder(newSettings.preferredOrder)
             self.perAppTracker.setEnabled(newSettings.perAppMemoryEnabled)
+            if !newSettings.isEnabled {
+                self.statsStore.pauseSessionAndSave()
+            }
             if !newSettings.showCursorIndicator {
                 self.cursorIndicator.hideImmediately()
             }
@@ -56,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         inputSourceManager.onLayoutChanged = { [weak self] layout in
             guard let self else { return }
+            self.statsStore.recordLayoutChanged(to: layout.shortCode)
             self.perAppTracker.recordLayoutForFrontmostApp(layout)
             self.updateStatusItemAppearance()
             if self.hasFinishedSetup && self.settingsStore.settings.showCursorIndicator {
@@ -78,6 +84,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .toggleCapsLockHardware:
                 CapsLockController.toggleCapsLockState()
             }
+        }
+
+        eventTapController.onKeyDownForStats = { [weak self] keyCode, modifiers, isAutoRepeat in
+            guard let self, self.settingsStore.settings.isEnabled else { return }
+            let code = self.inputSourceManager.currentLayout?.shortCode
+            self.statsStore.recordKeyDown(
+                keyCode: keyCode,
+                modifiers: modifiers,
+                isAutoRepeat: isAutoRepeat,
+                layoutShortCode: code
+            )
         }
 
         eventTapController.onStatusRefreshNeeded = { [weak self] in
@@ -106,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hostingController = NSHostingController(
             rootView: MenuBarPopoverView(
                 settingsStore: settingsStore,
+                statsStore: statsStore,
                 inputSourceManager: inputSourceManager,
                 eventTapController: eventTapController,
                 diagnostics: diagnostics,
