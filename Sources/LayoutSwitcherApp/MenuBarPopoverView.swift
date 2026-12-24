@@ -11,8 +11,7 @@ struct MenuBarPopoverView: View {
     let onRestartTap: () -> Void
 
     @State private var activeRecorderTarget: RecorderTarget?
-    @State private var showDiagnostics = false
-    @State private var showPerLayoutShortcuts = false
+    @State private var showExpertSettings = false
 
     enum RecorderTarget: Equatable {
         case primaryCycle
@@ -21,7 +20,7 @@ struct MenuBarPopoverView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 11) {
             headerSection
 
             if !diagnostics.isAccessibilityGranted {
@@ -46,14 +45,14 @@ struct MenuBarPopoverView: View {
 
             Divider()
 
-            diagnosticsSection
+            expertAndDiagnosticsSection
 
             Divider()
 
             footerSection
         }
         .padding(14)
-        .frame(width: 348)
+        .frame(width: 336)
         .onAppear {
             diagnostics.refresh()
             inputSourceManager.reloadAvailableLayouts()
@@ -113,7 +112,7 @@ struct MenuBarPopoverView: View {
     }
 
     private var appVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.2"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.3"
     }
 
     private var statusColor: Color {
@@ -177,19 +176,9 @@ struct MenuBarPopoverView: View {
 
     private var layoutsSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("Активні розкладки")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.secondary)
-                Spacer()
-                Button(showPerLayoutShortcuts ? "Сховати хоткії" : "Окремі хоткії") {
-                    withAnimation(.easeInOut(duration: 0.15)) {
-                        showPerLayoutShortcuts.toggle()
-                    }
-                }
-                .font(.system(size: 10.5))
-                .buttonStyle(.link)
-            }
+            Text("Активні розкладки")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(.secondary)
 
             if inputSourceManager.availableLayouts.isEmpty {
                 Text("Не знайдено підтримуваних розкладок у macOS.")
@@ -197,41 +186,28 @@ struct MenuBarPopoverView: View {
                     .foregroundColor(.secondary)
             } else {
                 ForEach(inputSourceManager.availableLayouts) { layout in
-                    HStack(spacing: 8) {
-                        Button(action: {
-                            _ = inputSourceManager.selectLayout(id: layout.id)
-                        }) {
-                            HStack(spacing: 6) {
-                                Text(layout.shortCode)
-                                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                                    .frame(width: 26, height: 18)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 4)
-                                            .fill(isCurrent(layout) ? Color.accentColor : Color.secondary.opacity(0.18))
-                                    )
-                                    .foregroundColor(isCurrent(layout) ? .white : .primary)
+                    Button(action: {
+                        _ = inputSourceManager.selectLayout(id: layout.id)
+                    }) {
+                        HStack(spacing: 6) {
+                            Text(layout.shortCode)
+                                .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                                .frame(width: 26, height: 18)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .fill(isCurrent(layout) ? Color.accentColor : Color.secondary.opacity(0.18))
+                                )
+                                .foregroundColor(isCurrent(layout) ? .white : .primary)
 
-                                Text(layout.localizedName)
-                                    .font(.system(size: 12))
-                                    .lineLimit(1)
+                            Text(layout.localizedName)
+                                .font(.system(size: 12))
+                                .lineLimit(1)
 
-                                Spacer()
-                            }
-                            .contentShape(Rectangle())
+                            Spacer()
                         }
-                        .buttonStyle(.plain)
-
-                        if showPerLayoutShortcuts {
-                            ShortcutRecorderButton(
-                                shortcut: settingsStore.settings.perLayoutShortcuts[layout.id],
-                                placeholder: "Задати",
-                                isRecordingThis: activeRecorderTarget == .layout(layout.id),
-                                onStartRecording: { startRecording(.layout(layout.id)) },
-                                onCancelRecording: { stopRecording() },
-                                onClear: { settingsStore.settings.perLayoutShortcuts.removeValue(forKey: layout.id) }
-                            )
-                        }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -261,7 +237,7 @@ struct MenuBarPopoverView: View {
             .toggleStyle(.checkbox)
 
             HStack {
-                Text("Основна комбінація")
+                Text("Комбінація клавіш")
                     .font(.system(size: 12))
                 Spacer()
                 ShortcutRecorderButton(
@@ -282,20 +258,6 @@ struct MenuBarPopoverView: View {
                 presetChip("⌘Space", shortcut: .commandSpace)
                 presetChip("⌥⇧", shortcut: .optionShift)
                 presetChip("⌘⇧", shortcut: .commandShift)
-            }
-
-            HStack {
-                Text("Додаткова комбінація")
-                    .font(.system(size: 12))
-                Spacer()
-                ShortcutRecorderButton(
-                    shortcut: settingsStore.settings.secondaryCycleShortcut,
-                    placeholder: "Не задано",
-                    isRecordingThis: activeRecorderTarget == .secondaryCycle,
-                    onStartRecording: { startRecording(.secondaryCycle) },
-                    onCancelRecording: { stopRecording() },
-                    onClear: { settingsStore.settings.secondaryCycleShortcut = nil }
-                )
             }
 
             Toggle(isOn: $settingsStore.settings.capsLockSwitchEnabled) {
@@ -327,7 +289,7 @@ struct MenuBarPopoverView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Options
+    // MARK: - Basic Options
 
     private var optionsSection: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -338,36 +300,81 @@ struct MenuBarPopoverView: View {
             Toggle("Показувати код мови у menu bar", isOn: $settingsStore.settings.showCodeInMenuBar)
                 .font(.system(size: 12))
                 .toggleStyle(.checkbox)
-
-            Toggle("Запускати автоматично з macOS", isOn: $settingsStore.settings.launchAtLogin)
-                .font(.system(size: 12))
-                .toggleStyle(.checkbox)
-
-            Toggle(isOn: $settingsStore.settings.useHIDEventTap) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Глибоке HID-перехоплення")
-                        .font(.system(size: 12))
-                    Text("Для агресивного перехоплення системних шорткатів (може запросити Input Monitoring)")
-                        .font(.system(size: 10))
-                        .foregroundColor(.secondary)
-                }
-            }
-            .toggleStyle(.checkbox)
         }
     }
 
-    // MARK: - System Health & Setup
+    // MARK: - Expert Settings & Diagnostics
 
-    private var diagnosticsSection: some View {
-        DisclosureGroup(isExpanded: $showDiagnostics) {
-            VStack(alignment: .leading, spacing: 8) {
+    private var expertAndDiagnosticsSection: some View {
+        DisclosureGroup(isExpanded: $showExpertSettings) {
+            VStack(alignment: .leading, spacing: 9) {
+                // Secondary shortcut
+                HStack {
+                    Text("Додаткова комбінація")
+                        .font(.system(size: 11.5))
+                    Spacer()
+                    ShortcutRecorderButton(
+                        shortcut: settingsStore.settings.secondaryCycleShortcut,
+                        placeholder: "Не задано",
+                        isRecordingThis: activeRecorderTarget == .secondaryCycle,
+                        onStartRecording: { startRecording(.secondaryCycle) },
+                        onCancelRecording: { stopRecording() },
+                        onClear: { settingsStore.settings.secondaryCycleShortcut = nil }
+                    )
+                }
+
+                // Per-layout direct hotkeys
+                if !inputSourceManager.availableLayouts.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Окремі хоткії для кожної мови")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.secondary)
+
+                        ForEach(inputSourceManager.availableLayouts) { layout in
+                            HStack {
+                                Text("\(layout.shortCode) — \(layout.localizedName)")
+                                    .font(.system(size: 11))
+                                    .lineLimit(1)
+                                Spacer()
+                                ShortcutRecorderButton(
+                                    shortcut: settingsStore.settings.perLayoutShortcuts[layout.id],
+                                    placeholder: "Задати",
+                                    isRecordingThis: activeRecorderTarget == .layout(layout.id),
+                                    onStartRecording: { startRecording(.layout(layout.id)) },
+                                    onCancelRecording: { stopRecording() },
+                                    onClear: { settingsStore.settings.perLayoutShortcuts.removeValue(forKey: layout.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Divider()
+
+                // System & Startup options
+                Toggle("Запускати автоматично з macOS", isOn: $settingsStore.settings.launchAtLogin)
+                    .font(.system(size: 11.5))
+                    .toggleStyle(.checkbox)
+
+                Toggle(isOn: $settingsStore.settings.useHIDEventTap) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Глибоке HID-перехоплення")
+                            .font(.system(size: 11.5))
+                        Text("Для агресивного перехоплення системних шорткатів (може запросити Input Monitoring)")
+                            .font(.system(size: 9.5))
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .toggleStyle(.checkbox)
+
+                Divider()
+
+                // macOS Diagnostics
                 HStack {
                     Image(systemName: diagnostics.globeKeyAction == .doNothing ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundColor(diagnostics.globeKeyAction == .doNothing ? .green : .orange)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Системна дія 🌐: \(diagnostics.globeKeyAction.localizedDescription)")
-                            .font(.system(size: 10.5))
-                    }
+                    Text("Системна дія 🌐: \(diagnostics.globeKeyAction.localizedDescription)")
+                        .font(.system(size: 10.5))
                     Spacer()
                     if diagnostics.globeKeyAction != .doNothing {
                         Button("Вимкнути") {
@@ -403,7 +410,7 @@ struct MenuBarPopoverView: View {
                     }
                 }
 
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Button("Accessibility") {
                         diagnostics.openAccessibilitySettings()
                     }
@@ -417,11 +424,17 @@ struct MenuBarPopoverView: View {
                     }
                     .controlSize(.mini)
                 }
+
+                Button(action: onRestartTap) {
+                    Label("Перезапустити слухач клавіш", systemImage: "arrow.clockwise")
+                        .font(.system(size: 11))
+                }
+                .controlSize(.small)
             }
-            .padding(.top, 6)
+            .padding(.top, 8)
         } label: {
             HStack(spacing: 6) {
-                Text("Налаштування macOS і діагностика")
+                Text("Експертні налаштування і діагностика")
                     .font(.system(size: 11.5, weight: .medium))
                 if diagnosticsNeedsAttention {
                     Circle()
@@ -442,15 +455,7 @@ struct MenuBarPopoverView: View {
 
     private var footerSection: some View {
         HStack {
-            Button(action: onRestartTap) {
-                Label("Перезапустити слухач", systemImage: "arrow.clockwise")
-                    .font(.system(size: 11))
-            }
-            .buttonStyle(.plain)
-            .foregroundColor(.secondary)
-
             Spacer()
-
             Button(action: onQuit) {
                 Text("Вийти")
                     .font(.system(size: 11.5, weight: .medium))
