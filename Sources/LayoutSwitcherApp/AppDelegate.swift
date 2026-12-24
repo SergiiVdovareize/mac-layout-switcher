@@ -118,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 onPreviewIndicator: { [weak self] in
                     guard let self, self.settingsStore.settings.showCursorIndicator else { return }
                     let code = self.inputSourceManager.currentLayout?.shortCode ?? "EN"
-                    self.cursorIndicator.show(code: code, settings: self.settingsStore.settings)
+                    self.cursorIndicator.show(code: code, settings: self.settingsStore.settings, allowMouseFallback: true)
                 }
             )
         )

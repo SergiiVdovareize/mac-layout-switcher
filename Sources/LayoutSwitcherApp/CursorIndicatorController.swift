@@ -122,7 +122,7 @@ final class CursorIndicatorController {
         self.panel = p
     }
 
-    func show(code: String, settings: SwitcherSettings) {
+    func show(code: String, settings: SwitcherSettings, allowMouseFallback: Bool = false) {
         hideWorkItem?.cancel()
         model.code = code
         model.style = settings.cursorIndicatorStyle
@@ -137,10 +137,25 @@ final class CursorIndicatorController {
             panel.setContentSize(NSSize(width: max(42, fitting.width), height: max(28, fitting.height)))
         }
 
-        updateOriginForCurrentCaret()
-        panel.alphaValue = 1.0
-        panel.orderFrontRegardless()
-        startCaretTracking()
+        if let caretRect = focusedCaretCocoaRect() {
+            hasLockedToCaret = true
+            let origin = positionOrigin(around: caretRect, size: panel.frame.size, position: currentPosition)
+            lastOrigin = origin
+            panel.setFrameOrigin(origin)
+            panel.alphaValue = 1.0
+            panel.orderFrontRegardless()
+            startCaretTracking()
+        } else if allowMouseFallback {
+            let origin = mouseFallbackOrigin(for: panel.frame.size, position: currentPosition)
+            lastOrigin = origin
+            panel.setFrameOrigin(origin)
+            panel.alphaValue = 1.0
+            panel.orderFrontRegardless()
+            stopCaretTracking()
+        } else {
+            hideImmediately()
+            return
+        }
 
         let work = DispatchWorkItem { [weak self] in
             self?.hideImmediately()
@@ -177,16 +192,11 @@ final class CursorIndicatorController {
     }
 
     private func updateOriginForCurrentCaret() {
-        let origin: NSPoint
-        if let caretRect = focusedCaretCocoaRect() {
-            hasLockedToCaret = true
-            origin = positionOrigin(around: caretRect, size: panel.frame.size, position: currentPosition)
-        } else if hasLockedToCaret, let lastOrigin {
-            // Keep the last known caret position if AX temporarily fails mid-typing.
-            origin = lastOrigin
-        } else {
-            origin = mouseFallbackOrigin(for: panel.frame.size, position: currentPosition)
+        guard let caretRect = focusedCaretCocoaRect() else {
+            return
         }
+        hasLockedToCaret = true
+        let origin = positionOrigin(around: caretRect, size: panel.frame.size, position: currentPosition)
 
         if let last = lastOrigin, last == origin {
             return
