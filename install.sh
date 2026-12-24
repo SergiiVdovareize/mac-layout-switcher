@@ -58,7 +58,7 @@ if [[ "$UNIVERSAL" == true ]]; then
   BUILD_ARGS+=(--universal)
 fi
 
-"$ROOT_DIR/scripts/build-app.sh" "${BUILD_ARGS[@]}"
+"$ROOT_DIR/scripts/build-app.sh" ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"}
 
 if [[ ! -w "$INSTALL_DIR" ]]; then
   echo "==> Немає прав запису в $INSTALL_DIR, встановлюю в $HOME/Applications..."

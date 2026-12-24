@@ -53,11 +53,13 @@ chmod +x "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 cp "$ROOT_DIR/Resources/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
 printf "APPL????" > "$APP_BUNDLE/Contents/PkgInfo"
 
-# Inject version from APP_VERSION or current git tag (if building a tagged release)
+# Inject version from APP_VERSION or current git tag (only when working tree is clean)
 RESOLVED_VERSION="${APP_VERSION:-}"
 if [[ -z "$RESOLVED_VERSION" ]] && command -v git >/dev/null 2>&1; then
-  RESOLVED_VERSION="$(git describe --tags --exact-match 2>/dev/null || true)"
-  RESOLVED_VERSION="${RESOLVED_VERSION#v}"
+  if [[ -z "$(git status --porcelain 2>/dev/null || true)" ]]; then
+    RESOLVED_VERSION="$(git describe --tags --exact-match 2>/dev/null || true)"
+    RESOLVED_VERSION="${RESOLVED_VERSION#v}"
+  fi
 fi
 if [[ -n "$RESOLVED_VERSION" ]] && [[ -x /usr/libexec/PlistBuddy ]]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $RESOLVED_VERSION" "$APP_BUNDLE/Contents/Info.plist"

@@ -3,13 +3,18 @@ import ApplicationServices
 import LayoutSwitcherCore
 import SwiftUI
 
-/// Non-activating, zero-latency floating pill HUD near the text caret (with smart fallback)
-/// showing the exact same short code (`EN`, `UA`, etc.) as the menu bar indicator.
+/// Non-activating, zero-latency floating badge HUD that appears near the text caret
+/// (with mouse fallback) and follows the text caret while visible.
 @MainActor
 final class CursorIndicatorController {
     private let panel: NSPanel
     private let model = IndicatorModel()
     private var hideWorkItem: DispatchWorkItem?
+    private var trackingTimer: Timer?
+    private var currentPosition: CursorIndicatorPosition = .above
+    private var lastOrigin: NSPoint?
+    private var hasLockedToCaret = false
+    private var enabledAXPids: Set<pid_t> = []
 
     private final class IndicatorModel: ObservableObject {
         @Published var code: String = "EN"
@@ -28,7 +33,7 @@ final class CursorIndicatorController {
                 .padding(.vertical, verticalPadding)
                 .background(backgroundView)
                 .overlay(
-                    Capsule()
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .strokeBorder(borderColor, lineWidth: 0.75)
                 )
                 .shadow(color: Color.black.opacity(0.22), radius: 4, x: 0, y: 2)
@@ -83,13 +88,13 @@ final class CursorIndicatorController {
         private var backgroundView: some View {
             switch model.style {
             case .accent:
-                Capsule().fill(Color.accentColor)
+                RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.accentColor)
             case .glass:
-                Capsule().fill(.ultraThinMaterial)
+                RoundedRectangle(cornerRadius: 5, style: .continuous).fill(.ultraThinMaterial)
             case .dark:
-                Capsule().fill(Color(NSColor(white: 0.14, alpha: 0.94)))
+                RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color(NSColor(white: 0.14, alpha: 0.94)))
             case .light:
-                Capsule().fill(Color(NSColor(white: 0.97, alpha: 0.96)))
+                RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color(NSColor(white: 0.97, alpha: 0.96)))
             }
         }
     }
@@ -106,6 +111,7 @@ final class CursorIndicatorController {
         )
         p.isFloatingPanel = true
         p.level = .popUpMenu
+        p.animationBehavior = .none
         p.backgroundColor = .clear
         p.isOpaque = false
         p.hasShadow = false
@@ -121,6 +127,9 @@ final class CursorIndicatorController {
         model.code = code
         model.style = settings.cursorIndicatorStyle
         model.size = settings.cursorIndicatorSize
+        currentPosition = settings.cursorIndicatorPosition
+        lastOrigin = nil
+        hasLockedToCaret = false
 
         if let hosting = panel.contentView as? NSHostingView<IndicatorPillView> {
             hosting.layoutSubtreeIfNeeded()
@@ -128,13 +137,13 @@ final class CursorIndicatorController {
             panel.setContentSize(NSSize(width: max(42, fitting.width), height: max(28, fitting.height)))
         }
 
-        let origin = computeOrigin(for: panel.frame.size, position: settings.cursorIndicatorPosition)
-        panel.setFrameOrigin(origin)
+        updateOriginForCurrentCaret()
         panel.alphaValue = 1.0
         panel.orderFrontRegardless()
+        startCaretTracking()
 
         let work = DispatchWorkItem { [weak self] in
-            self?.fadeOut()
+            self?.hideImmediately()
         }
         hideWorkItem = work
         DispatchQueue.main.asyncAfter(deadline: .now() + settings.cursorIndicatorDurationSeconds, execute: work)
@@ -142,40 +151,66 @@ final class CursorIndicatorController {
 
     func hideImmediately() {
         hideWorkItem?.cancel()
+        hideWorkItem = nil
+        stopCaretTracking()
         panel.orderOut(nil)
     }
 
-    private func fadeOut() {
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.16
-            panel.animator().alphaValue = 0.0
-        } completionHandler: { [weak self] in
+    // MARK: - Text Caret Positioning & Tracking
+
+    private func startCaretTracking() {
+        stopCaretTracking()
+        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                if self?.panel.alphaValue == 0.0 {
-                    self?.panel.orderOut(nil)
-                }
+                self?.updateOriginForCurrentCaret()
             }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        trackingTimer = timer
     }
 
-    // MARK: - Caret & Fallback Positioning
+    private func stopCaretTracking() {
+        trackingTimer?.invalidate()
+        trackingTimer = nil
+        lastOrigin = nil
+        hasLockedToCaret = false
+    }
 
-    private func computeOrigin(for size: NSSize, position: CursorIndicatorPosition) -> NSPoint {
+    private func updateOriginForCurrentCaret() {
+        let origin: NSPoint
         if let caretRect = focusedCaretCocoaRect() {
-            let raw: NSPoint
-            switch position {
-            case .above:
-                raw = NSPoint(x: caretRect.minX - 6, y: caretRect.maxY + 4)
-            case .below:
-                raw = NSPoint(x: caretRect.minX - 6, y: caretRect.minY - size.height - 4)
-            case .right:
-                raw = NSPoint(x: caretRect.maxX + 6, y: caretRect.midY - size.height / 2)
-            case .left:
-                raw = NSPoint(x: caretRect.minX - size.width - 6, y: caretRect.midY - size.height / 2)
-            }
-            return clampToScreen(raw, size: size)
+            hasLockedToCaret = true
+            origin = positionOrigin(around: caretRect, size: panel.frame.size, position: currentPosition)
+        } else if hasLockedToCaret, let lastOrigin {
+            // Keep the last known caret position if AX temporarily fails mid-typing.
+            origin = lastOrigin
+        } else {
+            origin = mouseFallbackOrigin(for: panel.frame.size, position: currentPosition)
         }
 
+        if let last = lastOrigin, last == origin {
+            return
+        }
+        lastOrigin = origin
+        panel.setFrameOrigin(origin)
+    }
+
+    private func positionOrigin(around caretRect: NSRect, size: NSSize, position: CursorIndicatorPosition) -> NSPoint {
+        let raw: NSPoint
+        switch position {
+        case .above:
+            raw = NSPoint(x: caretRect.minX - 6, y: caretRect.maxY + 4)
+        case .below:
+            raw = NSPoint(x: caretRect.minX - 6, y: caretRect.minY - size.height - 4)
+        case .right:
+            raw = NSPoint(x: caretRect.maxX + 6, y: caretRect.midY - size.height / 2)
+        case .left:
+            raw = NSPoint(x: caretRect.minX - size.width - 6, y: caretRect.midY - size.height / 2)
+        }
+        return clampToScreen(raw, size: size)
+    }
+
+    private func mouseFallbackOrigin(for size: NSSize, position: CursorIndicatorPosition) -> NSPoint {
         let mouse = NSEvent.mouseLocation
         let fallback: NSPoint
         switch position {
@@ -199,57 +234,160 @@ final class CursorIndicatorController {
         return NSPoint(x: clampedX, y: clampedY)
     }
 
-    /// Queries the focused UI element's text caret bounds via Accessibility API.
+    /// Queries the focused UI element's exact text caret bounds via Accessibility API.
     private func focusedCaretCocoaRect() -> NSRect? {
-        let systemWide = AXUIElementCreateSystemWide()
-        var focusedRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedRef) == .success,
-              let focusedElement = focusedRef else {
-            return nil
+        if let element = resolveFocusedElement(),
+           let rect = extractCaretRect(from: element) {
+            return rect
         }
 
-        let element = focusedElement as! AXUIElement
+        // Electron / Chromium apps often omit AX text attributes until
+        // AXManualAccessibility / AXEnhancedUserInterface is enabled on the app element.
+        if let app = NSWorkspace.shared.frontmostApplication {
+            let pid = app.processIdentifier
+            if !enabledAXPids.contains(pid) {
+                enabledAXPids.insert(pid)
+                let appElement = AXUIElementCreateApplication(pid)
+                AXUIElementSetAttributeValue(appElement, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+                AXUIElementSetAttributeValue(appElement, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
 
-        // 1. Exact text caret bounds via selected text range
-        var rangeRef: CFTypeRef?
-        if AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,
-           let rangeValue = rangeRef {
-            var boundsRef: CFTypeRef?
-            if AXUIElementCopyParameterizedAttributeValue(
-                element,
-                kAXBoundsForRangeParameterizedAttribute as CFString,
-                rangeValue,
-                &boundsRef
-            ) == .success,
-               let boundsValue = boundsRef,
-               CFGetTypeID(boundsValue) == AXValueGetTypeID() {
-                var quartzRect = CGRect.zero
-                if AXValueGetValue(boundsValue as! AXValue, .cgRect, &quartzRect),
-                   quartzRect.height > 0,
-                   quartzRect.origin.x.isFinite,
-                   quartzRect.origin.y.isFinite {
-                    return quartzToCocoa(quartzRect)
+                if let element = resolveFocusedElement(),
+                   let rect = extractCaretRect(from: element) {
+                    return rect
                 }
             }
         }
 
-        // 2. Fallback to focused text field top-left if available
-        var posRef: CFTypeRef?
-        var sizeRef: CFTypeRef?
-        if AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &posRef) == .success,
-           AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &sizeRef) == .success,
-           let posVal = posRef, CFGetTypeID(posVal) == AXValueGetTypeID(),
-           let sizeVal = sizeRef, CFGetTypeID(sizeVal) == AXValueGetTypeID() {
-            var pos = CGPoint.zero
-            var sz = CGSize.zero
-            if AXValueGetValue(posVal as! AXValue, .cgPoint, &pos),
-               AXValueGetValue(sizeVal as! AXValue, .cgSize, &sz),
-               sz.width > 10, sz.height > 10 {
-                return quartzToCocoa(CGRect(x: pos.x + 8, y: pos.y + 8, width: 2, height: 16))
+        return nil
+    }
+
+    private func extractCaretRect(from element: AXUIElement) -> NSRect? {
+        if let rect = caretRectFromSelectedTextRange(element) {
+            return rect
+        }
+        if let rect = caretRectFromTextMarkerRange(element) {
+            return rect
+        }
+        return nil
+    }
+
+    private func resolveFocusedElement() -> AXUIElement? {
+        let systemWide = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(systemWide, 0.05)
+        var focusedRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedRef) == .success,
+           let focusedElement = focusedRef,
+           CFGetTypeID(focusedElement) == AXUIElementGetTypeID() {
+            let el = focusedElement as! AXUIElement
+            AXUIElementSetMessagingTimeout(el, 0.05)
+            return el
+        }
+
+        if let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier {
+            let appElement = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(appElement, 0.05)
+            var appFocusedRef: CFTypeRef?
+            if AXUIElementCopyAttributeValue(appElement, kAXFocusedUIElementAttribute as CFString, &appFocusedRef) == .success,
+               let focusedElement = appFocusedRef,
+               CFGetTypeID(focusedElement) == AXUIElementGetTypeID() {
+                let el = focusedElement as! AXUIElement
+                AXUIElementSetMessagingTimeout(el, 0.05)
+                return el
             }
         }
 
         return nil
+    }
+
+    private func caretRectFromSelectedTextRange(_ element: AXUIElement) -> NSRect? {
+        var rangeRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,
+              let rangeValue = rangeRef else {
+            return nil
+        }
+
+        if let rect = boundsForRange(element, rangeValue: rangeValue) {
+            return rect
+        }
+
+        // Some editors return an empty rect for a 0-length caret at the end of text;
+        // query the preceding character and anchor to its right edge.
+        if CFGetTypeID(rangeValue) == AXValueGetTypeID() {
+            var cfRange = CFRange(location: 0, length: 0)
+            if AXValueGetValue(rangeValue as! AXValue, .cfRange, &cfRange),
+               cfRange.length == 0,
+               cfRange.location > 0 {
+                var prevRange = CFRange(location: cfRange.location - 1, length: 1)
+                if let prevRangeValue = AXValueCreate(.cfRange, &prevRange),
+                   let prevQuartz = quartzBoundsForRange(element, rangeValue: prevRangeValue) {
+                    let caretQuartz = CGRect(
+                        x: prevQuartz.maxX,
+                        y: prevQuartz.minY,
+                        width: 1,
+                        height: prevQuartz.height
+                    )
+                    return quartzToCocoa(caretQuartz)
+                }
+            }
+        }
+
+        return nil
+    }
+
+    private func boundsForRange(_ element: AXUIElement, rangeValue: CFTypeRef) -> NSRect? {
+        guard let quartzRect = quartzBoundsForRange(element, rangeValue: rangeValue) else {
+            return nil
+        }
+        return quartzToCocoa(quartzRect)
+    }
+
+    private func quartzBoundsForRange(_ element: AXUIElement, rangeValue: CFTypeRef) -> CGRect? {
+        var boundsRef: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(
+            element,
+            kAXBoundsForRangeParameterizedAttribute as CFString,
+            rangeValue,
+            &boundsRef
+        ) == .success,
+              let boundsValue = boundsRef else {
+            return nil
+        }
+        return rectFromAXValue(boundsValue)
+    }
+
+    private func caretRectFromTextMarkerRange(_ element: AXUIElement) -> NSRect? {
+        var markerRangeRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, "AXSelectedTextMarkerRange" as CFString, &markerRangeRef) == .success,
+              let markerRange = markerRangeRef else {
+            return nil
+        }
+
+        var boundsRef: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(
+            element,
+            "AXBoundsForTextMarkerRange" as CFString,
+            markerRange,
+            &boundsRef
+        ) == .success,
+              let boundsValue = boundsRef,
+              let quartzRect = rectFromAXValue(boundsValue) else {
+            return nil
+        }
+        return quartzToCocoa(quartzRect)
+    }
+
+    private func rectFromAXValue(_ value: CFTypeRef) -> CGRect? {
+        guard CFGetTypeID(value) == AXValueGetTypeID() else {
+            return nil
+        }
+        var quartzRect = CGRect.zero
+        guard AXValueGetValue(value as! AXValue, .cgRect, &quartzRect),
+              quartzRect.height > 0,
+              quartzRect.origin.x.isFinite,
+              quartzRect.origin.y.isFinite else {
+            return nil
+        }
+        return quartzRect
     }
 
     private func quartzToCocoa(_ quartzRect: CGRect) -> NSRect? {

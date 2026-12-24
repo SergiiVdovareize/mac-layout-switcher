@@ -54,6 +54,9 @@ struct MenuBarPopoverView: View {
         }
         .padding(14)
         .frame(width: 336)
+        .transaction { transaction in
+            transaction.animation = nil
+        }
         .onAppear {
             diagnostics.refresh()
             inputSourceManager.reloadAvailableLayouts()
@@ -113,7 +116,7 @@ struct MenuBarPopoverView: View {
     }
 
     private var appVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.3"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.11"
     }
 
     private var statusColor: Color {
@@ -311,8 +314,32 @@ struct MenuBarPopoverView: View {
     // MARK: - Expert Settings & Diagnostics
 
     private var expertAndDiagnosticsSection: some View {
-        DisclosureGroup(isExpanded: $showExpertSettings) {
-            VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: {
+                showExpertSettings.toggle()
+            }) {
+                HStack(spacing: 6) {
+                    Image(systemName: showExpertSettings ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.secondary)
+                        .frame(width: 10)
+                    Text("Експертні налаштування і діагностика")
+                        .font(.system(size: 11.5, weight: .medium))
+                    if diagnosticsNeedsAttention {
+                        Circle()
+                            .fill(Color.orange)
+                            .frame(width: 6, height: 6)
+                    }
+                    Spacer()
+                }
+                .padding(.vertical, 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if showExpertSettings {
+                VStack(alignment: .leading, spacing: 9) {
                 // Secondary shortcut
                 HStack {
                     Text("Додаткова комбінація")
@@ -506,17 +533,18 @@ struct MenuBarPopoverView: View {
                         .font(.system(size: 11))
                 }
                 .controlSize(.small)
-            }
-            .padding(.top, 8)
-        } label: {
-            HStack(spacing: 6) {
-                Text("Експертні налаштування і діагностика")
-                    .font(.system(size: 11.5, weight: .medium))
-                if diagnosticsNeedsAttention {
-                    Circle()
-                        .fill(Color.orange)
-                        .frame(width: 6, height: 6)
                 }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color.secondary.opacity(0.08))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(Color.secondary.opacity(0.16), lineWidth: 1)
+                )
+                .padding(.top, 6)
             }
         }
     }
