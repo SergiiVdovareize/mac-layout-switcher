@@ -2,6 +2,8 @@
 
 Minimalist native macOS (13+) keyboard layout switcher written in pure Swift for instant switching without system delays, typing rollbacks, or intrusive popups.
 
+![Layout Switcher](docs/screenshot.png)
+
 ---
 
 ## Features
