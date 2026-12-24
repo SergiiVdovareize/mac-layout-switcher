@@ -53,6 +53,16 @@ chmod +x "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 cp "$ROOT_DIR/Resources/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
 printf "APPL????" > "$APP_BUNDLE/Contents/PkgInfo"
 
+# Inject version from APP_VERSION or current git tag (if building a tagged release)
+RESOLVED_VERSION="${APP_VERSION:-}"
+if [[ -z "$RESOLVED_VERSION" ]] && command -v git >/dev/null 2>&1; then
+  RESOLVED_VERSION="$(git describe --tags --exact-match 2>/dev/null || true)"
+  RESOLVED_VERSION="${RESOLVED_VERSION#v}"
+fi
+if [[ -n "$RESOLVED_VERSION" ]] && [[ -x /usr/libexec/PlistBuddy ]]; then
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $RESOLVED_VERSION" "$APP_BUNDLE/Contents/Info.plist"
+fi
+
 # Code signing (keeps Accessibility permission more stable across rebuilds if a local cert exists)
 SIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
 if [[ -z "$SIGN_IDENTITY" ]]; then

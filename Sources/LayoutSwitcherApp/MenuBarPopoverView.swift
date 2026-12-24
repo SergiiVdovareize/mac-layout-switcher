@@ -81,8 +81,19 @@ struct MenuBarPopoverView: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Layout Switcher")
-                    .font(.system(size: 13, weight: .semibold))
+                HStack(spacing: 5) {
+                    Text("Layout Switcher")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("v\(appVersion)")
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(
+                            Capsule()
+                                .fill(Color.secondary.opacity(0.14))
+                        )
+                }
                 HStack(spacing: 5) {
                     Circle()
                         .fill(statusColor)
@@ -99,6 +110,10 @@ struct MenuBarPopoverView: View {
                 .toggleStyle(.switch)
                 .labelsHidden()
         }
+    }
+
+    private var appVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.1.2"
     }
 
     private var statusColor: Color {
