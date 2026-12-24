@@ -78,6 +78,7 @@ echo "==> Встановлення в $TARGET_APP..."
 rm -rf "$TARGET_APP"
 cp -R "$ROOT_DIR/build/$APP_NAME.app" "$TARGET_APP"
 xattr -dr com.apple.quarantine "$TARGET_APP" 2>/dev/null || true
+tccutil reset Accessibility "dev.sergiivdovareize.layout-switcher" >/dev/null 2>&1 || true
 
 if [[ "$CONFIGURE_MACOS" == true ]]; then
   echo "==> Застосовую рекомендовані налаштування macOS..."

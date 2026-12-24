@@ -89,6 +89,10 @@ rm -rf "$TARGET_APP"
 ditto -x -k "$TMP_DIR/$ASSET_NAME" "$INSTALL_DIR"
 xattr -dr com.apple.quarantine "$TARGET_APP" 2>/dev/null || true
 
+# Ad-hoc signed updates change the binary cdhash, which leaves macOS TCC pointing at the old binary.
+# Resetting Accessibility ensures macOS prompts cleanly instead of showing a stale ON toggle.
+tccutil reset Accessibility "dev.sergiivdovareize.layout-switcher" >/dev/null 2>&1 || true
+
 if [[ "$CONFIGURE_MACOS" == true ]]; then
   echo "==> Застосовую рекомендовані налаштування macOS..."
   defaults write com.apple.HIToolbox AppleFnUsageType -int 0
