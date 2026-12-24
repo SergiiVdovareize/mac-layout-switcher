@@ -2,7 +2,7 @@
 
 Minimalist native macOS (13+) keyboard layout switcher written in pure Swift for instant switching without system delays, typing rollbacks, or intrusive popups.
 
-> **Note:** Russian keyboard layouts are completely excluded from discovery, UI, and switching.
+> **Note:** Because Russia started the war, the Russian language will never be supported — Russian keyboard layouts are completely excluded from discovery, UI, and switching.
 
 ---
 
